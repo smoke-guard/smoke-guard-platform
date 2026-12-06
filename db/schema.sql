@@ -7,13 +7,20 @@ CREATE TABLE IF NOT EXISTS universities (
 );
 
 -- Tài khoản đăng nhập, mỗi tài khoản thuộc một trường
+-- admin: mình, không thuộc trường nào
+-- manager, supervisor: thuộc một trường
 CREATE TABLE IF NOT EXISTS users (
   id SERIAL PRIMARY KEY,
-  university_id INTEGER NOT NULL REFERENCES universities(id), -- trường mà tài khoản đó thuộc về
-  username VARCHAR(50) UNIQUE NOT NULL,   -- tên đăng nhập, không đc trùng
-  full_name VARCHAR(100) NOT NULL,        -- họ tên hiển thị
-  password_hash TEXT NOT NULL,            -- chỉ lưu mật khẩu đã băm bằng bcrypt, không có lưu mật khẩu gốc
+  university_id INTEGER REFERENCES universities(id), -- admin để trống; cán bộ quản lý, giám thị bắt buộc có
+  username VARCHAR(50) UNIQUE NOT NULL,
+  full_name VARCHAR(100) NOT NULL,
+  password_hash TEXT NOT NULL,
   role VARCHAR(20) NOT NULL DEFAULT 'supervisor'
-    CHECK (role IN ('admin', 'manager', 'supervisor')), -- quản trị / cán bộ quản lý / giám thị
-  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    CHECK (role IN ('admin', 'manager', 'supervisor')),
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  -- admin không thuộc trường nào; manager, supervisor phải thuộc một trường
+  CONSTRAINT users_university_by_role CHECK (
+    (role = 'admin' AND university_id IS NULL)
+    OR (role <> 'admin' AND university_id IS NOT NULL)
+  )
 );

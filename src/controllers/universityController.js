@@ -1,19 +1,7 @@
 const universityStore = require("../data/universityStore");
 
-// Mã lỗi PostgreSQL khi thêm giá trị trùng ở cột UNIQUE để mình biết lỗi gì
-const UNIQUE_VIOLATION = "23505";
-const FOREIGN_KEY_VIOLATION = "23503";
-
-// Lấy và làm sạch dữ liệu gửi lên; thiếu tên hoặc mã thì trả về lỗi
-const parseUniversityInput = (body) => {
-  const name = body.name?.trim();
-  const code = body.code?.trim().toUpperCase(); // mã trường luôn phai viết hoa
-
-  if (!name || !code) {
-    return { error: "Thiếu tên trường hoặc mã trường" };
-  }
-  return { data: { name, code } };
-};
+const { parseUniversityInput } = require("../validators/universityValidator");
+const PG_ERROR = require("../constants/pgErrorCodes");
 
 // GET /universities
 const listUniversities = async (req, res) => {
@@ -52,7 +40,7 @@ const createUniversity = async (req, res) => {
     const university = await universityStore.createUniversity(data);
     res.status(201).json(university);
   } catch (err) {
-    if (err.code === UNIQUE_VIOLATION) {
+    if (err.code === PG_ERROR.UNIQUE_VIOLATION) {
       return res.status(409).json({ message: "Mã trường đã tồn tại" });
     }
     console.error(err);
@@ -77,7 +65,7 @@ const updateUniversity = async (req, res) => {
     }
     res.json(university);
   } catch (err) {
-    if (err.code === UNIQUE_VIOLATION) {
+    if (err.code === PG_ERROR.UNIQUE_VIOLATION) {
       return res.status(409).json({ message: "Mã trường đã tồn tại" });
     }
     console.error(err);
@@ -96,7 +84,7 @@ const deleteUniversity = async (req, res) => {
     }
     res.status(204).end(); // 204 = xoá xong, không có gì để trả về hết
   } catch (error) {
-    if (error.code === FOREIGN_KEY_VIOLATION) {
+    if (error.code === PG_ERROR.FOREIGN_KEY_VIOLATION) {
       return res
         .status(409)
         .json({ message: "Trường vẫn còn tài khoản, xoá tài khoản trước" });
