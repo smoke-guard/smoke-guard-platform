@@ -11,7 +11,7 @@ const getAllUsers = async () => {
   const result = await pool.query(
     `SELECT ${PUBLIC_COLUMNS}
      FROM users
-     JOIN universities ON universities.id = users.university_id
+     LEFT JOIN universities ON universities.id = users.university_id
      ORDER BY users.created_at DESC`,
   );
   return result.rows;
@@ -22,7 +22,7 @@ const getUserById = async (id) => {
   const result = await pool.query(
     `SELECT ${PUBLIC_COLUMNS}
      FROM users
-     JOIN universities ON universities.id = users.university_id
+     LEFT JOIN universities ON universities.id = users.university_id
      WHERE users.id = $1`,
     [id],
   );
