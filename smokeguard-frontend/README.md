@@ -1,40 +1,36 @@
 # SmokeGuard web app
 
-Plain HTML, CSS and ES modules. No build step.
+The website staff use to see smoke alerts. Plain HTML, CSS and JavaScript, no build step.
 
-## Run
+## How to run
 
-Start the backend (see `../smokeguard-backend/README.md`), then open http://localhost:5000. The backend serves this folder.
+Start the backend first (see `../smokeguard-backend/README.md`), then open http://localhost:5000.
 
-Opening `index.html` with Live Server (port 5500) also works; the app then calls the API on port 5000.
+You can also open `index.html` with Live Server. It still talks to the backend on port 5000.
 
-For a quick demo:
-
-```bash
-cd ../smokeguard-backend
-npm run seed-demo -- <password>
-npm run simulate
-npm run simulate -- --smoke SCH-TOAA-3-WCNAM
-```
-
-Sign in as `demo_manager@example.com`, `demo_sup_night@example.com` (or another seeded account) with that password.
+Demo accounts are in the backend README.
 
 ## Files
 
 | File | What it does |
 |---|---|
-| `js/api.js` | Calls the API, keeps the tokens, refreshes the access token when it expires |
-| `js/realtime.js` | WebSocket that reconnects on its own |
-| `js/store.js` | Loaded data and how realtime events change it |
-| `js/pages.js` | One function per page, by role |
-| `js/views.js` | Pieces shared by pages: floor list, device panel, chart, alert cards |
-| `js/main.js` | Start-up, routing, clicks and forms |
-| `js/alarm.js` | Sound and browser notifications |
+| `index.html` | the page and the icons |
+| `css/style.css` | all styles, light and dark |
+| `js/main.js` | starts the app, pages, buttons and forms |
+| `js/pages.js` | the pages for each role |
+| `js/views.js` | parts used on many pages: floors, device panel, chart |
+| `js/api.js` | calls the API and keeps the login |
+| `js/realtime.js` | WebSocket for live alerts, reconnects by itself |
+| `js/store.js` | the data on screen |
+| `js/alarm.js` | alert sound and notifications |
+| `js/theme.js` | light / dark button |
+| `js/format.js` | dates, times and text helpers |
+| `js/config.js` | backend address |
 
 ## What each role sees
 
-- Supervisor: open alerts in their floors, their floors, history. Gets sound only during their shift.
-- Manager: every floor of the site, alerts with stats and CSV export, devices, supervisors with their floors and shifts.
-- Admin: every customer, buildings, gateways, devices and API keys, manager accounts. Admins watch alerts but do not handle them.
+- **Supervisor**: alerts on their floors, their floors, history.
+- **Manager**: all floors, alerts with stats and CSV export, devices, supervisors.
+- **Admin**: all customers, buildings, gateways, devices and accounts.
 
-UI text is Vietnamese because the people using it are Vietnamese staff.
+The text on screen is in Vietnamese because the users are Vietnamese.

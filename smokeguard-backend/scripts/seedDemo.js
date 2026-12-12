@@ -11,54 +11,61 @@ import { toHttpError } from '../src/middlewares/errorHandler.js';
 
 dotenv.config();
 
-const USAGE = 'Usage: npm run seed-demo -- <password for demo accounts>';
+const USAGE = 'Usage: npm run seed-demo -- <password for all demo accounts>';
 const KEYS_FILE = new URL('../demo-keys.json', import.meta.url);
 const ADMIN = { role: 'admin' };
+const HISTORY_DAYS = 7;
+const MINUTE = 60 * 1000;
+const DAY = 24 * 60 * MINUTE;
 
-// Sensors only go in closed rooms: toilets, VIP rooms, staff rooms.
-const SITES = [
-  {
-    university: { name: 'Trường ĐH Mẫu', code: 'DEMO-SCH', type: 'school', address: 'Quận 10, TP.HCM' },
-    prefix: 'SCH',
-    buildings: [
-      { name: 'Toà A', floors: 5, gateway: true, rooms: ['WC nam', 'WC nữ'] },
-      { name: 'Toà B', floors: 3, gateway: false, rooms: ['WC nam', 'WC nữ'] },
-    ],
-    staff: [
-      { username: 'demo_manager', fullName: 'Nguyễn Văn Quản', role: 'manager' },
-      { username: 'demo_sup_morning', fullName: 'Trần Thị Giám', shift: [6, 14], zones: [['Toà A', 3], ['Toà A', 4]] },
-      { username: 'demo_sup_afternoon', fullName: 'Lê Văn Bảo', shift: [14, 22], zones: [['Toà B', 1], ['Toà B', 2], ['Toà B', 3]] },
-      { username: 'demo_sup_night', fullName: 'Võ Thị Hoa', shift: [22, 6], zones: [['Toà A', 1], ['Toà A', 2], ['Toà A', 5]] },
-    ],
-  },
-  {
-    university: { name: 'Nhà hàng Mẫu Quận 1', code: 'DEMO-RES', type: 'restaurant', address: 'Quận 1, TP.HCM' },
-    prefix: 'RES',
-    buildings: [{ name: 'Nhà hàng', floors: 2, gateway: false, rooms: { 1: ['WC'], 2: ['VIP 1', 'VIP 2', 'VIP 3', 'WC'] } }],
-    staff: [{ username: 'demo_res_manager', fullName: 'Phạm Minh Chủ', role: 'manager' }],
-  },
-  {
-    university: { name: 'Bệnh viện Mẫu', code: 'DEMO-HOS', type: 'hospital', address: 'Quận 5, TP.HCM' },
-    prefix: 'HOS',
-    buildings: [
-      { name: 'Khu khám', floors: 4, gateway: true, rooms: ['WC nam', 'WC nữ', 'Phòng nghỉ NV'] },
-      { name: 'Khu nội trú', floors: 6, gateway: true, rooms: ['WC nam', 'WC nữ', 'Phòng nghỉ NV'] },
-    ],
-    staff: [{ username: 'demo_hos_manager', fullName: 'Đỗ Thu Hà', role: 'manager' }],
-  },
-];
+// Small on purpose: two customers, five accounts, thirteen devices.
+// Each item below exists to show one case in the app.
+const SCHOOL = {
+  university: { name: 'Trường ĐH Mẫu', code: 'DEMO-SCH', type: 'school', address: 'Quận 10, TP.HCM' },
+  buildings: [
+    // Nodes behind a gateway.
+    { name: 'Toà A', code: 'TOAA', floors: 3, gateway: true, rooms: ['WC nam', 'WC nữ'] },
+    // Standalone Wi-Fi nodes.
+    { name: 'Toà B', code: 'TOAB', floors: 2, gateway: false, rooms: ['WC nam', 'WC nữ'] },
+  ],
+  staff: [
+    { username: 'manager', fullName: 'Nguyễn Văn Quản', role: 'manager' },
+    // No shift: always on duty.
+    { username: 'sup_allday', fullName: 'Trần Thị Giám', zones: [['Toà A', 1], ['Toà A', 2], ['Toà A', 3]] },
+    // Morning shift only, and shares Toà A floor 3 with sup_allday.
+    { username: 'sup_morning', fullName: 'Lê Văn Bảo', shift: [6, 14], zones: [['Toà A', 3], ['Toà B', 1], ['Toà B', 2]] },
+  ],
+};
 
-const ascii = (text) => text.normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/đ/gi, 'd');
-const codePart = (text) => ascii(text).toUpperCase().replace(/[^A-Z0-9]+/g, '');
+// A second customer, to check that its manager sees nothing of the school.
+const RESTAURANT = {
+  university: { name: 'Nhà hàng Mẫu', code: 'DEMO-RES', type: 'restaurant', address: 'Quận 1, TP.HCM' },
+  buildings: [{ name: 'Nhà hàng', code: 'NHAHANG', floors: 1, gateway: false, rooms: ['VIP 1', 'VIP 2', 'WC'] }],
+  staff: [{ username: 'res_manager', fullName: 'Phạm Minh Chủ', role: 'manager' }],
+};
+
+const SITES = [SCHOOL, RESTAURANT];
+
+// Devices that show a special state. The simulator leaves them silent.
+const SPECIAL = {
+  'SCH-TOAB-2-WCNAM': 'offline',   // stopped sending 3 hours ago
+  'SCH-TOAB-2-WCNU': 'inactive',   // switched off by an admin
+  'RES-NHAHANG-1-VIP2': 'never',   // just installed, never sent anything
+};
+const OLD_FIRMWARE = ['SCH-TOAA-1-WCNU', 'RES-NHAHANG-1-WC'];
+
+const between = (min, max) => min + Math.random() * (max - min);
+const ago = (ms) => new Date(Date.now() - ms);
 
 async function seedSite(site, password, keys) {
   const university = await new UniversityService().create(site.university);
   const buildingIds = {};
+  const prefix = site.university.code.replace('DEMO-', '');
 
   for (const spec of site.buildings) {
     const building = await new BuildingService().create({ universityId: university.id, name: spec.name, floors: spec.floors });
     buildingIds[spec.name] = building.id;
-    const tag = `${site.prefix}-${codePart(spec.name)}`;
+    const tag = `${prefix}-${spec.code}`;
 
     let gatewayId = null;
     if (spec.gateway) {
@@ -71,19 +78,25 @@ async function seedSite(site, password, keys) {
     }
 
     for (let floor = 1; floor <= spec.floors; floor += 1) {
-      const rooms = Array.isArray(spec.rooms) ? spec.rooms : spec.rooms[floor] ?? [];
-      for (const room of rooms) {
+      for (const room of spec.rooms) {
+        const deviceCode = `${tag}-${floor}-${room.normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^A-Za-z0-9]/g, '').toUpperCase()}`;
         const { device, apiKey } = await new DeviceService().create({
           universityId: university.id, gatewayId, buildingId: building.id, floor,
-          deviceCode: `${tag}-${floor}-${codePart(room)}`, name: room, location: `${spec.name}, tầng ${floor}`,
+          deviceCode, name: room, location: `${spec.name}, tầng ${floor}`,
+          status: SPECIAL[deviceCode] === 'inactive' ? 'inactive' : 'active',
         });
-        keys.devices.push({ id: device.id, deviceCode: device.deviceCode, gatewayCode: spec.gateway ? `${tag}-GW` : null, apiKey });
+        keys.devices.push({
+          id: device.id, deviceCode, gatewayCode: spec.gateway ? `${tag}-GW` : null, apiKey,
+          simulate: !SPECIAL[deviceCode],
+          firmwareVersion: OLD_FIRMWARE.includes(deviceCode) ? '1.3.1' : '1.3.2',
+        });
       }
     }
   }
 
+  const users = {};
   for (const person of site.staff) {
-    await new UserService().create({
+    const user = await new UserService().create({
       username: person.username,
       email: `${person.username}@example.com`,
       fullName: person.fullName,
@@ -94,28 +107,10 @@ async function seedSite(site, password, keys) {
       shiftEnd: person.shift?.[1] ?? null,
       zones: (person.zones ?? []).map(([name, floor]) => ({ buildingId: buildingIds[name], floor })),
     }, ADMIN);
+    users[person.username] = user.id;
   }
+  return users;
 }
-// Seven days of past data so charts, history and stats are not empty on the first visit.
-const HISTORY_DAYS = 7;
-const VN_OFFSET_HOURS = 7;
-const pick = (list) => list[Math.floor(Math.random() * list.length)];
-const between = (min, max) => min + Math.random() * (max - min);
-const minutes = (n) => n * 60 * 1000;
-
-// When people tend to smoke at each kind of place, in Vietnam hours.
-const EPISODES = {
-  'DEMO-SCH': { count: 24, hours: [9, 10, 10, 11, 11, 12, 15, 15, 16, 16, 17, 20, 23] },
-  'DEMO-RES': { count: 8, hours: [12, 13, 19, 20, 20, 21, 21, 22] },
-  'DEMO-HOS': { count: 10, hours: [1, 3, 11, 14, 22, 23, 23] },
-};
-
-const vnHour = (date) => (date.getUTCHours() + VN_OFFSET_HOURS) % 24;
-const onShift = (person, hour) => {
-  if (!person.shift) return true;
-  const [start, end] = person.shift;
-  return start < end ? hour >= start && hour < end : hour >= start || hour < end;
-};
 
 async function insertReading(client, deviceId, at, smoky) {
   const { rows } = await client.query(
@@ -128,12 +123,40 @@ async function insertReading(client, deviceId, at, smoky) {
   return rows[0].id;
 }
 
-async function seedHistory() {
+// One smoke episode: four smoke readings a minute apart, then clean air.
+async function insertSmokeLog(client, deviceCode, start, log) {
+  const { rows } = await client.query('SELECT id FROM devices WHERE device_code = $1', [deviceCode]);
+  const deviceId = rows[0].id;
+  const readingId = await insertReading(client, deviceId, start, true);
+  for (let m = 1; m <= 3; m += 1) await insertReading(client, deviceId, new Date(start.getTime() + m * MINUTE), true);
+  const endedAt = new Date(start.getTime() + 4 * MINUTE);
+  await insertReading(client, deviceId, endedAt, false);
+
+  const at = (minutes) => (minutes == null ? null : new Date(start.getTime() + minutes * MINUTE));
+  await client.query(
+    `INSERT INTO smoke_logs (device_id, reading_id, ended_at, status, acknowledged_by, acknowledged_at,
+                             handled_by, handled_at, escalated_at, created_at)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
+    [deviceId, readingId, endedAt, log.status, log.by ?? null, at(log.ackAfter), log.closed ? log.by : null,
+      at(log.closeAfter), at(log.escalateAfter), start]
+  );
+}
+
+// A past day at a given Vietnam hour (UTC+7).
+const pastAt = (daysAgo, hour, minute) => {
+  const date = new Date(Date.now() - daysAgo * DAY);
+  date.setUTCHours((hour - 7 + 24) % 24, minute, 0, 0);
+  if (date > Date.now() - 30 * MINUTE) date.setTime(date.getTime() - DAY);
+  return date;
+};
+
+async function seedHistory(users) {
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
 
-    // Clean air every 20 minutes, a little dustier in the daytime.
+    // Clean air every 20 minutes for a week, a little dustier in the daytime.
+    // The offline device stopped 3 hours ago, the inactive one 2 days ago, the new one never sent.
     await client.query(
       `INSERT INTO sensor_readings (device_id, temp, humidity, pressure, gas_res, pm1, pm2_5, pm10, prediction, confidence, created_at)
        SELECT d.id, 27 + random() * 4, 58 + random() * 14, 1006 + random() * 4, 95 + random() * 45,
@@ -143,75 +166,62 @@ async function seedHistory() {
        CROSS JOIN generate_series(NOW() - make_interval(days => $1), NOW() - INTERVAL '5 minutes', INTERVAL '20 minutes') AS t
        CROSS JOIN LATERAL (
          SELECT CASE WHEN EXTRACT(HOUR FROM t AT TIME ZONE 'Asia/Ho_Chi_Minh') BETWEEN 7 AND 21 THEN 6 ELSE 0 END AS bump
-       ) AS day`,
-      [HISTORY_DAYS]
+       ) AS day
+       WHERE d.device_code <> $2
+         AND t < NOW() - CASE d.device_code WHEN $3 THEN INTERVAL '3 hours' WHEN $4 THEN INTERVAL '2 days' ELSE INTERVAL '0' END`,
+      [HISTORY_DAYS, 'RES-NHAHANG-1-VIP2', 'SCH-TOAB-2-WCNAM', 'SCH-TOAB-2-WCNU']
     );
 
-    const { rows: devices } = await client.query(
-      `SELECT d.id, d.name, d.floor, b.name AS building, u.code AS customer
-       FROM devices d JOIN buildings b ON b.id = d.building_id JOIN universities u ON u.id = d.university_id`
-    );
-    const { rows: users } = await client.query('SELECT id, username FROM users');
-    const userId = Object.fromEntries(users.map((u) => [u.username, u.id]));
+    const { allday, morning, manager, resManager } = users;
+    // Past alerts, one of each outcome. ackAfter/closeAfter/escalateAfter are minutes after the alert.
+    const past = [
+      ['SCH-TOAA-1-WCNAM', pastAt(1, 10, 12), { status: 'handled', by: allday, ackAfter: 1, closeAfter: 4, closed: true }],
+      ['SCH-TOAA-3-WCNAM', pastAt(1, 15, 40), { status: 'handled', by: allday, ackAfter: 2, closeAfter: 6, closed: true }],
+      ['SCH-TOAB-1-WCNU', pastAt(2, 9, 5), { status: 'handled', by: morning, ackAfter: 1.5, closeAfter: 5, closed: true }],
+      ['SCH-TOAA-2-WCNU', pastAt(2, 16, 30), { status: 'false_alarm', by: allday, ackAfter: 1, closeAfter: 2, closed: true }],
+      // Nobody in the zone answered in time, so the manager was told and took it.
+      ['SCH-TOAB-1-WCNAM', pastAt(3, 20, 15), { status: 'handled', by: manager, escalateAfter: 5, ackAfter: 8, closeAfter: 12, closed: true }],
+      ['SCH-TOAA-3-WCNU', pastAt(4, 10, 50), { status: 'handled', by: morning, ackAfter: 3, closeAfter: 7, closed: true }],
+      ['SCH-TOAA-1-WCNAM', pastAt(5, 11, 20), { status: 'handled', by: allday, ackAfter: 0.8, closeAfter: 3, closed: true }],
+      ['SCH-TOAA-1-WCNAM', pastAt(6, 15, 5), { status: 'handled', by: allday, ackAfter: 2.5, closeAfter: 6, closed: true }],
+      ['RES-NHAHANG-1-VIP1', pastAt(2, 20, 30), { status: 'handled', by: resManager, ackAfter: 2, closeAfter: 5, closed: true }],
+      ['RES-NHAHANG-1-WC', pastAt(4, 21, 10), { status: 'false_alarm', by: resManager, ackAfter: 1, closeAfter: 2, closed: true }],
+    ];
+    for (const [code, start, log] of past) await insertSmokeLog(client, code, start, log);
 
-    let created = 0;
-    for (const site of SITES) {
-      const plan = EPISODES[site.university.code];
-      const places = devices.filter((d) => d.customer === site.university.code);
-      const manager = site.staff.find((person) => person.role === 'manager');
+    // Still open when the demo starts: one nobody took (already escalated), one someone is checking.
+    await insertSmokeLog(client, 'SCH-TOAA-2-WCNAM', ago(12 * MINUTE), { status: 'detected', escalateAfter: 5 });
+    await insertSmokeLog(client, 'SCH-TOAB-1-WCNAM', ago(6 * MINUTE), { status: 'acknowledged', by: morning, ackAfter: 2 });
 
-      for (let i = 0; i < plan.count; i += 1) {
-        const start = new Date(Date.now() - Math.floor(between(0, HISTORY_DAYS)) * 86400000);
-        start.setUTCHours((pick(plan.hours) - VN_OFFSET_HOURS + 24) % 24, Math.floor(between(0, 60)), 0, 0);
-        if (start > Date.now() - minutes(30)) start.setTime(start.getTime() - 86400000);
-
-        // Most alerts land in a zone whose supervisor is on shift, as in a real day.
-        const hour = vnHour(start);
-        const guards = site.staff.filter((person) => !person.role && onShift(person, hour));
-        const guard = guards.length && Math.random() < 0.8 ? pick(guards) : null;
-        const inZone = guard
-          ? places.filter((d) => guard.zones.some(([b, f]) => b === d.building && f === d.floor))
-          : [];
-        const device = inZone.length ? pick(inZone) : pick(places);
-        const responder = userId[(inZone.length ? guard : manager).username];
-
-        const readingId = await insertReading(client, device.id, start, true);
-        for (let m = 1; m <= 3; m += 1) await insertReading(client, device.id, new Date(start.getTime() + minutes(m)), true);
-        const endedAt = new Date(start.getTime() + minutes(4));
-        await insertReading(client, device.id, endedAt, false);
-
-        // Roughly one in seven is a false alarm and one in eight waited too long.
-        const falseAlarm = i % 7 === 3;
-        const escalated = i % 8 === 5;
-        const ackAt = new Date(start.getTime() + (escalated ? minutes(between(6, 12)) : minutes(between(0.6, 4))));
-        const closedAt = new Date(ackAt.getTime() + minutes(between(2, 7)));
-        await client.query(
-          `INSERT INTO smoke_logs (device_id, reading_id, ended_at, status, acknowledged_by, acknowledged_at,
-                                   handled_by, handled_at, escalated_at, created_at)
-           VALUES ($1, $2, $3, $4, $5, $6, $5, $7, $8, $9)`,
-          [device.id, readingId, endedAt, falseAlarm ? 'false_alarm' : 'handled', responder, ackAt, closedAt,
-            escalated ? new Date(start.getTime() + minutes(5)) : null, start]
-        );
-        created += 1;
-      }
-    }
-
-    // Older firmware on a few nodes, so the admin page shows which ones need an update.
     await client.query(
-      `UPDATE devices d SET firmware_version = CASE WHEN d.id % 7 = 0 THEN '1.3.1' ELSE '1.3.2' END,
-              rssi = -48 - floor(random() * 30),
-              last_seen_at = (SELECT MAX(created_at) FROM sensor_readings r WHERE r.device_id = d.id)`
+      `UPDATE devices d SET
+         firmware_version = CASE WHEN d.device_code = ANY($1) THEN '1.3.1' ELSE '1.3.2' END,
+         rssi = -48 - floor(random() * 30),
+         last_seen_at = (SELECT MAX(created_at) FROM sensor_readings r WHERE r.device_id = d.id)
+       WHERE d.device_code <> $2`,
+      [OLD_FIRMWARE, 'RES-NHAHANG-1-VIP2']
     );
     await client.query(
-      `UPDATE gateways g SET last_seen_at = (SELECT MAX(d.last_seen_at) FROM devices d WHERE d.gateway_id = g.id)`
+      'UPDATE gateways g SET last_seen_at = (SELECT MAX(d.last_seen_at) FROM devices d WHERE d.gateway_id = g.id)'
     );
     await client.query('COMMIT');
-    return created;
+    return past.length + 2;
   } catch (err) {
     await client.query('ROLLBACK');
     throw err;
   } finally {
     client.release();
+  }
+}
+
+async function seedAdmin(password) {
+  try {
+    await new UserService().createAdmin({ username: 'admin', email: 'admin@example.com', fullName: 'Admin SmokeGuard', password });
+    return true;
+  } catch (err) {
+    // An admin made earlier with create-admin keeps its own password.
+    if (err.statusCode === 409) return false;
+    throw err;
   }
 }
 
@@ -224,15 +234,19 @@ const main = async () => {
   }
 
   await initDatabase();
+  const adminCreated = await seedAdmin(password);
   const keys = { gateways: {}, devices: [] };
-  for (const site of SITES) await seedSite(site, password, keys);
-  const episodes = await seedHistory();
+  const school = await seedSite(SCHOOL, password, keys);
+  const restaurant = await seedSite(RESTAURANT, password, keys);
+  const alerts = await seedHistory({
+    allday: school.sup_allday, morning: school.sup_morning, manager: school.manager, resManager: restaurant.res_manager,
+  });
 
   await writeFile(KEYS_FILE, JSON.stringify(keys, null, 2));
-  console.log(`Seeded ${SITES.length} demo customers, ${keys.devices.length} devices, ${HISTORY_DAYS} days of readings and ${episodes} past smoke alerts.`);
-  console.log('Run `npm run simulate` so the devices show as online.');
-  console.log('Demo logins: <username>@example.com, e.g. demo_manager@example.com');
-  console.log('API keys for the simulator are in demo-keys.json (never commit it).');
+  console.log(`Seeded ${SITES.length} customers, ${keys.devices.length} devices, ${HISTORY_DAYS} days of readings and ${alerts} smoke alerts.`);
+  console.log(`Accounts (password: the one you gave${adminCreated ? '' : ', except the existing admin'}):`);
+  console.log('  admin@example.com, manager@example.com, sup_allday@example.com, sup_morning@example.com, res_manager@example.com');
+  console.log('Now run `npm run simulate` so the devices show as online.');
 };
 
 main()

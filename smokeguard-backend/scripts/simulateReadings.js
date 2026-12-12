@@ -5,7 +5,8 @@ dotenv.config();
 
 const USAGE = `Usage: npm run simulate -- [--smoke <deviceCode>] [--silent <gatewayCode or deviceCode>] [--every <seconds>]
   --smoke   that device reports cigarette smoke for one minute, then clean air
-  --silent  that gateway or device stops sending, to show the offline state`;
+  --silent  that gateway or device stops sending, to show the offline state
+Devices the demo seed marks as offline, inactive or never connected always stay silent.`;
 
 const BASE_URL = process.env.SIMULATOR_API_URL || `http://localhost:${process.env.PORT || 5000}/api`;
 const KEYS_FILE = new URL('../demo-keys.json', import.meta.url);
@@ -36,8 +37,8 @@ const readingFor = (device, smoky) => ({
   pm10: smoky ? jitter(240, 60) : jitter(18, 8),
   prediction: smoky ? 'smoke' : 'normal',
   confidence: smoky ? jitter(0.9, 0.1) : jitter(0.96, 0.04),
-  // Matches the seed: a few nodes still run older firmware.
-  firmwareVersion: device.id % 7 === 0 ? '1.3.1' : '1.3.2',
+  // From demo-keys.json, so the nodes with old firmware keep it.
+  firmwareVersion: device.firmwareVersion,
   rssi: Math.round(jitter(-62, 14)),
 });
 
@@ -49,6 +50,7 @@ const main = async () => {
   const tick = async () => {
     const smoking = Date.now() - startedAt < SMOKE_FOR_MS;
     const sends = keys.devices
+      .filter((device) => device.simulate !== false)
       .filter((device) => !options.silent || (options.silent !== device.deviceCode && options.silent !== device.gatewayCode))
       .map((device) => {
         const apiKey = device.apiKey ?? keys.gateways[device.gatewayCode];
