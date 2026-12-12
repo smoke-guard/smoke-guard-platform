@@ -12,5 +12,6 @@ router.get('/', controller.getAll);
 router.get('/:id', controller.getById);
 router.post('/', authorizeRoles('admin'), UniversityValidator.validateCreate, controller.create);
 router.patch('/:id', authorizeRoles('admin'), UniversityValidator.validateUpdate, controller.update);
+router.delete('/:id', authorizeRoles('admin'), controller.delete);
 
 export default router;

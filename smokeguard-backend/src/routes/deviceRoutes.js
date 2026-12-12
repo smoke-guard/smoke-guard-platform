@@ -10,7 +10,10 @@ router.use(authenticateToken);
 
 router.get('/', controller.getAll);
 router.get('/:id', controller.getById);
-router.post('/', authorizeRoles('admin', 'manager'), DeviceValidator.validateCreate, controller.create);
-router.patch('/:id', authorizeRoles('admin', 'manager'), DeviceValidator.validateUpdate, controller.update);
-router.delete('/:id', authorizeRoles('admin', 'manager'), controller.delete);
+// Installing hardware is done by the SmokeGuard team, so only admins change devices.
+router.post('/', authorizeRoles('admin'), DeviceValidator.validateCreate, controller.create);
+router.patch('/:id', authorizeRoles('admin'), DeviceValidator.validateUpdate, controller.update);
+router.delete('/:id', authorizeRoles('admin'), controller.delete);
+router.post('/:id/rotate-key', authorizeRoles('admin'), controller.rotateKey);
+
 export default router;

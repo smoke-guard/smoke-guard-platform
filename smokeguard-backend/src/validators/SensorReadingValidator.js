@@ -12,6 +12,9 @@ const createReadingSchema = Joi.object({
   pm10: Joi.number().min(0).required(),
   prediction: Joi.string().valid('normal', 'smoke', 'vape', 'spray').required(),
   confidence: Joi.number().min(0).max(1).required(),
+  // Optional health data for the device page.
+  firmwareVersion: Joi.string().trim().max(20),
+  rssi: Joi.number().integer().min(-120).max(0),
 });
 
 export class SensorReadingValidator {

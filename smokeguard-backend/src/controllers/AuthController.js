@@ -7,15 +7,6 @@ export class AuthController extends BaseController {
     this.authService = new AuthService();
   }
 
-  register = async (req, res, next) => {
-    try {
-      const user = await this.authService.register(req.body);
-      return this.sendCreated(res, user, 'Đăng ký tài khoản thành công');
-    } catch (error) {
-      next(error);
-    }
-  };
-
   login = async (req, res, next) => {
     try {
       const data = await this.authService.login(req.body);
@@ -36,7 +27,7 @@ export class AuthController extends BaseController {
 
   logout = async (req, res, next) => {
     try {
-      this.authService.logout(req.body.token);
+      await this.authService.logout(req.body.token);
       return res.sendStatus(204);
     } catch (error) {
       next(error);

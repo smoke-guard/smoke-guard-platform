@@ -12,5 +12,6 @@ router.post('/', authenticateHardwareKey, SensorReadingValidator.validateCreate,
 
 // Dashboard xem lịch sử đo của 1 thiết bị bằng JWT
 router.get('/device/:deviceId', authenticateToken, controller.getLatestByDevice);
+router.get('/device/:deviceId/series', authenticateToken, controller.getSeries);
 
 export default router;

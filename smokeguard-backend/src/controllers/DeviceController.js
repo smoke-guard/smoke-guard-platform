@@ -9,7 +9,8 @@ export class DeviceController extends BaseController {
 
   getAll = async (req, res, next) => {
     try {
-      const devices = await this.deviceService.getAll(req.user);
+      const universityId = Number(req.query.universityId) || null;
+      const devices = await this.deviceService.getAll(req.user, universityId);
       return this.sendSuccess(res, devices, 'Lấy danh sách thiết bị thành công');
     } catch (error) {
       next(error);
@@ -18,7 +19,7 @@ export class DeviceController extends BaseController {
 
   getById = async (req, res, next) => {
     try {
-      const device = await this.deviceService.getById(Number(req.params.id));
+      const device = await this.deviceService.getById(Number(req.params.id), req.user);
       return this.sendSuccess(res, device, 'Lấy chi tiết thiết bị thành công');
     } catch (error) {
       next(error);
@@ -36,8 +37,17 @@ export class DeviceController extends BaseController {
 
   update = async (req, res, next) => {
     try {
-      const updated = await this.deviceService.update(Number(req.params.id), req.body);
+      const updated = await this.deviceService.update(Number(req.params.id), req.body, req.user);
       return this.sendSuccess(res, updated, 'Cập nhật thiết bị thành công');
+    } catch (error) {
+      next(error);
+    }
+  };
+
+  rotateKey = async (req, res, next) => {
+    try {
+      const result = await this.deviceService.rotateKey(Number(req.params.id), req.user);
+      return this.sendSuccess(res, result, 'New API key created. Save it now, it is shown only once');
     } catch (error) {
       next(error);
     }
@@ -45,7 +55,7 @@ export class DeviceController extends BaseController {
 
   delete = async (req, res, next) => {
     try {
-      const deleted = await this.deviceService.delete(Number(req.params.id));
+      const deleted = await this.deviceService.delete(Number(req.params.id), req.user);
       return this.sendSuccess(res, deleted, 'Xóa thiết bị thành công');
     } catch (error) {
       next(error);

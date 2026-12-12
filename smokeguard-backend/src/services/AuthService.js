@@ -1,30 +1,14 @@
+import crypto from 'crypto';
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import { UserRepository } from '../repositories/UserRepository.js';
-import { UniversityRepository } from '../repositories/UniversityRepository.js';
+import { RefreshTokenRepository } from '../repositories/RefreshTokenRepository.js';
+import { hashApiKey as hashToken } from '../utils/apiKey.js';
 
 export class AuthService {
   constructor() {
     this.userRepo = new UserRepository();
-    this.universityRepo = new UniversityRepository();
-    this.refreshTokens = new Set();
-  }
-
-  async register(payload) {
-    await this._ensureUniqueUser(payload.email, payload.username);
-    if (payload.universityId) {
-      await this._ensureUniversityExists(payload.universityId);
-    }
-
-    const passwordHash = await bcrypt.hash(payload.password, 10);
-    return this.userRepo.insert({
-      universityId: payload.universityId,
-      username: payload.username,
-      email: payload.email,
-      fullName: payload.fullName,
-      passwordHash,
-      role: payload.role,
-    });
+    this.refreshTokenRepo = new RefreshTokenRepository();
   }
 
   async login({ email, password }) {
@@ -36,15 +20,16 @@ export class AuthService {
 
     const tokenPayload = this._buildTokenPayload(authRecord.user);
     const accessToken = this._signAccessToken(tokenPayload);
-    const refreshToken = jwt.sign(tokenPayload, process.env.REFRESH_TOKEN_SECRET);
+    // jwtid keeps two logins in the same second from getting the same token.
+    const refreshToken = jwt.sign(tokenPayload, process.env.REFRESH_TOKEN_SECRET, { jwtid: crypto.randomUUID() });
 
-    this.refreshTokens.add(refreshToken);
+    await this.refreshTokenRepo.insert(hashToken(refreshToken), authRecord.user.id);
 
     return { user: authRecord.user, accessToken, refreshToken };
   }
 
-  refreshAccessToken(refreshToken) {
-    if (!this.refreshTokens.has(refreshToken)) {
+  async refreshAccessToken(refreshToken) {
+    if (!(await this.refreshTokenRepo.exists(hashToken(refreshToken)))) {
       throw this._createError('Refresh token không hợp lệ hoặc đã bị thu hồi', 403);
     }
 
@@ -63,8 +48,8 @@ export class AuthService {
     });
   }
 
-  logout(refreshToken) {
-    this.refreshTokens.delete(refreshToken);
+  async logout(refreshToken) {
+    await this.refreshTokenRepo.delete(hashToken(refreshToken));
   }
 
   _buildTokenPayload(user) {
@@ -78,16 +63,6 @@ export class AuthService {
 
   _signAccessToken(payload) {
     return jwt.sign(payload, process.env.ACCESS_TOKEN_SECRET, { expiresIn: '15m' });
-  }
-
-  async _ensureUniqueUser(email, username) {
-    const existing = await this.userRepo.findByEmailOrUsername(email, username);
-    if (existing) throw this._createError('Email hoặc username đã được sử dụng', 409);
-  }
-
-  async _ensureUniversityExists(universityId) {
-    const uni = await this.universityRepo.findById(universityId);
-    if (!uni) throw this._createError('Trường đại học không tồn tại', 404);
   }
 
   _createError(message, statusCode) {

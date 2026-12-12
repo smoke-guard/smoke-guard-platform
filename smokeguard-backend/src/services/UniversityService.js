@@ -5,14 +5,18 @@ export class UniversityService {
     this.universityRepo = new UniversityRepository();
   }
 
-  async getAll() {
-    return this.universityRepo.findAll();
+  // Staff of one customer must not see the list of other customers.
+  async getAll(requestUser) {
+    if (requestUser.role === 'admin') return this.universityRepo.findAll();
+    const own = await this.universityRepo.findById(requestUser.universityId);
+    return own ? [own] : [];
   }
 
-  async getById(id) {
-    const uni = await this.universityRepo.findById(id);
-    if (!uni) throw this._createError('Không tìm thấy trường đại học', 404);
-    return uni;
+  async getById(id, requestUser) {
+    const university = await this.universityRepo.findById(id);
+    const allowed = requestUser.role === 'admin' || requestUser.universityId === id;
+    if (!university || !allowed) throw this._createError('Không tìm thấy trường đại học', 404);
+    return university;
   }
 
   async create(payload) {
@@ -25,6 +29,11 @@ export class UniversityService {
     const updated = await this.universityRepo.update(id, payload);
     if (!updated) throw this._createError('Không tìm thấy trường đại học', 404);
     return updated;
+  }
+
+  async delete(id) {
+    const deleted = await this.universityRepo.delete(id);
+    if (!deleted) throw this._createError('Không tìm thấy trường đại học', 404);
   }
 
   _createError(message, statusCode) {

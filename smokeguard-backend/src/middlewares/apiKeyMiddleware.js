@@ -1,4 +1,4 @@
-import crypto from 'crypto';
+import { hashApiKey } from '../utils/apiKey.js';
 import { GatewayRepository } from '../repositories/GatewayRepository.js';
 import { DeviceRepository } from '../repositories/DeviceRepository.js';
 
@@ -12,7 +12,7 @@ export const authenticateHardwareKey = async (req, res, next) => {
       return res.status(401).json({ status: 401, message: 'Thiếu header x-api-key' });
     }
 
-    const keyHash = crypto.createHash('sha256').update(rawKey).digest('hex');
+    const keyHash = hashApiKey(rawKey);
 
     // Nhánh 1: Kiểm tra khóa của Gateway
     const gateway = await gatewayRepo.findByApiKeyHash(keyHash);
